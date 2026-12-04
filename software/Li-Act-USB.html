@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Li-Act · Запись с платы</title>
+<style>
+  :root { color-scheme: light; --ink: #172820; --soft: #4a6054; --line: #c9d5ca; --accent: #14583e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f3f5ef; color: var(--ink); font: 16px/1.45 Inter, "Segoe UI", sans-serif; }
+  main { width: min(940px, 100%); margin: 0 auto; padding: 38px 24px; }
+  header { border-bottom: 2px solid var(--ink); padding-bottom: 18px; }
+  h1 { margin: 0 0 6px; font-size: clamp(24px, 4vw, 36px); letter-spacing: -.035em; line-height: 1.15; }
+  header p { margin: 0; color: var(--soft); }
+  code, output, .count { font-family: "IBM Plex Mono", Consolas, monospace; font-variant-numeric: tabular-nums; }
+  .controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 24px 0 12px; }
+  label { display: grid; gap: 3px; color: var(--soft); font-size: .83rem; }
+  select, button { font: inherit; border: 1px solid #809588; border-radius: 6px; padding: 9px 15px; min-height: 44px; }
+  select, .secondary { color: var(--ink); background: #fff; }
+  button { cursor: pointer; font-weight: 600; }
+  .primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button:disabled { opacity: .48; cursor: default; }
+  :focus-visible { outline: 3px solid #318567; outline-offset: 3px; }
+  .status { min-height: 1.5em; color: var(--soft); margin: 0 0 23px; }
+  .stats { margin: 0; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); border-block: 1px solid var(--line); }
+  .stats div { padding: 14px 12px 15px 0; }
+  dt, .count, figcaption span { font-size: .86rem; color: var(--soft); }
+  dd { margin: 2px 0 0; }
+  output { font-size: clamp(18px, 3.5vw, 30px); letter-spacing: -.045em; }
+  figure { margin: 20px 0 10px; padding: 18px 16px 8px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+  figcaption { display: flex; gap: 12px; justify-content: space-between; align-items: baseline; font-weight: 600; }
+  figcaption span { font-weight: 400; }
+  canvas { display: block; width: 100%; height: 205px; }
+  .count { display: block; margin-top: 12px; }
+  @media(max-width:540px) { main { padding: 24px 14px; } .controls { gap: 7px; } button { padding-inline: 10px; } figure { padding-inline: 8px; } dt { font-size: .78rem; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Li-Act · Запись с платы</h1>
+    <p>Для проверки <code>LiAct_sensor_test</code> оставь держатель пустым, подключи Nano по USB и закрой монитор порта Arduino IDE.</p>
+  </header>
+  <section class="controls" aria-label="Управление записью">
+    <label>Скорость, бод
+      <select id="baud"><option selected>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option></select>
+    </label>
+    <button id="record" class="primary">Подключить и записать</button>
+    <button id="save" class="secondary" disabled>Скачать CSV</button>
+  </section>
+  <p id="status" class="status" role="status">Выбери порт Arduino, чтобы начать запись.</p>
+  <dl class="stats">
+    <div><dt>Напряжение шины, В</dt><dd><output id="bus">—</output></dd></div>
+    <div><dt>Ток, А</dt><dd><output id="current">—</output></dd></div>
+    <div><dt>Температура NTC, °C</dt><dd><output id="temp">—</output></dd></div>
+  </dl>
+  <figure>
+    <figcaption>Температура, °C <span>Последние 60 с</span></figcaption>
+    <canvas id="chart" role="img" aria-label="Показания термистора в зависимости от времени приёма на компьютере"></canvas>
+  </figure>
+  <span id="counts" class="count">Измерений 0 · Прочих строк 0</span>
+</main>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const recordButton = el("record"), saveButton = el("save"), baud = el("baud");
+const status = el("status"), chart = el("chart");
+const measurement = /^U\s*=\s*([-+]?\d+(?:\.\d+)?)\s*V\s*\|\s*I\s*=\s*([-+]?\d+(?:\.\d+)?)\s*A\s*\|\s*ADC\s*=\s*(\d+)\s*\|\s*R_NTC\s*=\s*(\d+(?:\.\d+)?)\s*(?:Ohm|Ω)\s*\|\s*T\s*=\s*([-+]?\d+(?:\.\d+)?)\s*°?C$/i;
+const header = ["pc_elapsed_s","bus_voltage_V","current_A","ntc_adc","ntc_ohm","temp_est_C","record_type","message"];
+let phase = "idle", reader = null, rows = [], recent = [], samples = 0, saved = 0;
+let startTick = 0, startedUtc = "";
+
+function updateControls() {
+  recordButton.textContent = phase === "recording" ? "Остановить" : phase === "stopping" ? "Остановка…" :
+    phase === "opening" ? "Подключение…" : "Подключить и записать";
+  recordButton.disabled = !navigator.serial || phase === "stopping" || phase === "opening";
+  baud.disabled = phase !== "idle";
+  saveButton.disabled = !rows.length || phase !== "idle";
+}
+
+function drawChart() {
+  const width = chart.clientWidth, height = chart.clientHeight;
+  if (!width || !height) return;
+  const ratio = window.devicePixelRatio || 1;
+  chart.width = Math.round(width * ratio);
+  chart.height = Math.round(height * ratio);
+  const ctx = chart.getContext("2d");
+  ctx.scale(ratio, ratio);
+  const left = 55, right = width - 18, top = 20, bottom = height - 33;
+  const last = recent.length ? recent[recent.length - 1].t : 0;
+  const start = Math.max(0, last - 60);
+  const values = recent.map(point => point.temp);
+  const low = values.length ? Math.floor(Math.min(...values) * 2) / 2 - .25 : 0;
+  const high = values.length ? Math.ceil(Math.max(...values) * 2) / 2 + .25 : 1;
+  const x = t => left + (t - start) / 60 * (right - left);
+  const y = v => bottom - (v - low) / (high - low) * (bottom - top);
+  ctx.font = "12px Consolas, monospace";
+  ctx.fillStyle = "#526559";
+  ctx.strokeStyle = "#d6dfd8";
+  ctx.textAlign = "right";
+  for (let i = 0; i <= 2; i++) {
+    const level = low + (high - low) * i / 2;
+    ctx.beginPath(); ctx.moveTo(left, y(level)); ctx.lineTo(right, y(level)); ctx.stroke();
+    if (values.length) ctx.fillText(level.toFixed(2).replace(".", ","), left - 7, y(level) + 4);
+  }
+  ctx.textAlign = "center";
+  for (let i = 0; i <= 4; i++) {
+    const t = start + i * 15;
+    ctx.fillText(Math.round(t) + " с", x(t), bottom + 21);
+  }
+  ctx.strokeStyle = "#147252"; ctx.fillStyle = "#147252"; ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  recent.forEach((p, i) => { if (i === 0 || p.gap) ctx.moveTo(x(p.t), y(p.temp)); else ctx.lineTo(x(p.t), y(p.temp)); });
+  ctx.stroke();
+  if (recent.length) {
+    const p = recent[recent.length - 1];
+    ctx.beginPath(); ctx.arc(x(p.t), y(p.temp), 3, 0, 2 * Math.PI); ctx.fill();
+  }
+}
+
+function addLine(line) {
+  line = line.trim();
+  if (!line) return;
+  const seconds = (performance.now() - startTick) / 1000;
+  const fields = line.match(measurement);
+  if (fields && Number(fields[3]) <= 1023 && fields.slice(1).every(v => Number.isFinite(Number(v)))) {
+    const gap = rows.length > 0 && rows[rows.length - 1][6] !== "sample";
+    rows.push([seconds.toFixed(3), ...fields.slice(1), "sample", ""]);
+    samples++;
+    el("bus").textContent = fields[1].replace(".", ",");
+    el("current").textContent = fields[2].replace(".", ",");
+    el("temp").textContent = fields[5].replace(".", ",");
+    recent.push({ t: seconds, temp: Number(fields[5]), gap });
+    while (recent.length > 1 && recent[0].t < seconds - 60) recent.shift();
+    status.textContent = "Идёт запись. Время в CSV отсчитывает компьютер с момента открытия порта.";
+    drawChart();
+  } else {
+    rows.push([seconds.toFixed(3), "", "", "", "", "", "message", "Arduino: " + line.slice(0, 512)]);
+    status.textContent = "Строка платы: " + line.slice(0, 120);
+  }
+  el("counts").textContent = "Измерений " + samples + " · Прочих строк " + (rows.length - samples);
+}
+
+async function record() {
+  if (phase === "recording") {
+    phase = "stopping";
+    updateControls();
+    try { await reader.cancel(); } catch { /* The read loop also handles disconnects. */ }
+    return;
+  }
+  if (phase !== "idle") return;
+  if (rows.length > saved && !window.confirm("Предыдущая запись ещё не скачана. Начать новую запись?")) return;
+  phase = "opening";
+  updateControls();
+  let port, opened = false, hintTimer;
+  let finish = "";
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: Number(baud.value) });
+    opened = true;
+    reader = port.readable.getReader();
+    rows = []; recent = []; samples = 0; saved = 0;
+    for (const id of ["bus","current","temp"]) el(id).textContent = "—";
+    el("counts").textContent = "Измерений 0 · Прочих строк 0";
+    drawChart();
+    startTick = performance.now(); startedUtc = new Date().toISOString();
+    phase = "recording";
+    updateControls();
+    status.textContent = "Порт открыт. Ждём первую строку Arduino…";
+    hintTimer = setTimeout(() => {
+      if (!samples) status.textContent = "Измерений пока нет. Сверь скорость с монитором порта и проверь, выбран ли порт Nano.";
+    }, 7500);
+    const decoder = new TextDecoder();
+    let tail = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const lines = (tail + decoder.decode(value, {stream:true})).split("\n");
+      tail = lines.pop();
+      for (const line of lines) addLine(line);
+      if (tail.length > 2048) { addLine(tail); tail = ""; }
+    }
+    addLine(tail + decoder.decode());
+    finish = phase === "stopping" ? "Запись остановлена." : "Поток данных завершён.";
+  } catch (error) {
+    if (phase === "opening") {
+      finish = error.name === "NotFoundError" ? "Выбор порта отменён." :
+        "Порт не открылся. Закрой монитор и плоттер Arduino IDE, скачай HTML и открой его отдельно в Chrome или Edge.";
+    } else {
+      finish = "Связь с платой прервалась.";
+    }
+  } finally {
+    clearTimeout(hintTimer);
+    if (reader) { reader.releaseLock(); reader = null; }
+    if (opened) { try { await port.close(); } catch { /* The USB device may already be unplugged. */ } }
+    phase = "idle";
+    updateControls();
+    status.textContent = finish + (rows.length ? " Можно скачать имеющиеся строки." : "");
+  }
+}
+
+function saveCsv() {
+  const quote = value => String(value).replaceAll('"', '""');
+  const csv = [header, ...rows].map(row => row.map(v => /[",\r\n]/.test(v) ? '"' + quote(v) + '"' : v).join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob(["\uFEFF", csv, "\r\n"], { type:"text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url; a.download = "li_act_usb_" + startedUtc.replace(/[:.]/g, "-") + ".csv";
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  saved = rows.length;
+}
+
+recordButton.addEventListener("click", record);
+saveButton.addEventListener("click", saveCsv);
+window.addEventListener("beforeunload", e => {
+  if (phase === "recording" || rows.length > saved) { e.preventDefault(); e.returnValue = ""; }
+});
+window.addEventListener("resize", drawChart);
+if (!navigator.serial) status.textContent = "Скачай HTML и открой его на компьютере в отдельном окне Chrome или Edge.";
+updateControls(); drawChart();
+</script>
+</body>
+</html>
