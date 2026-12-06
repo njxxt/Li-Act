@@ -1,13 +1,16 @@
 {
   "rows": 7000,
-  "discharge_rows": 6940,
-  "modeled_zero_rows": 60,
+  "discharge_rows": 6893,
+  "modeled_zero_rows": 107,
+  "empty_rows": 23,
+  "open_rows": 84,
   "sample_period_s": 1,
-  "active_span_s": 6939,
-  "first_zero_s": 6940,
-  "start_V": 3.954473,
+  "active_span_s": 6892,
+  "first_discharge_s": 23,
+  "first_open_s": 6916,
+  "start_V": 3.953733,
   "last_live_V": 3.859997,
-  "mean_abs_I_A": 0.16999999999998727,
-  "segment_Q_Ah": 0.32767499999997546,
-  "segment_E_Wh": 1.2802978558694427
+  "mean_abs_I_A": 0.16999999999998777,
+  "segment_Q_Ah": 0.32545555555553213,
+  "segment_E_Wh": 1.2715219920999983
 }

@@ -21,16 +21,18 @@ def read_log(folder):
     rows = pd.read_csv(path)
     if len(rows) != meta["rows"] or not np.array_equal(rows.t_s, np.arange(meta["rows"])):
         raise ValueError("Expected one sample per second from t=0")
-    live = rows.iloc[:meta["first_zero_s"]]
-    zeros = rows.iloc[meta["first_zero_s"]:]
+    before = rows.iloc[:meta["first_discharge_s"]]
+    live = rows.iloc[meta["first_discharge_s"]:meta["first_open_s"]]
+    after = rows.iloc[meta["first_open_s"]:]
+    for block, count, state in ((before, meta["empty_rows"], "empty_model"),
+                                (after, meta["open_rows"], "open_model")):
+        if len(block) != count or not block.state.eq(state).all() or not block[["U_V", "I_A"]].eq(0).all().all():
+            raise ValueError(f"Unexpected readings in {state}")
     if (not live.state.eq("discharge").all() or not (live.I_A < 0).all()
             or not np.isfinite(live[["I_A", "U_V"]]).all().all()
             or not live.U_V.iloc[:-1].gt(meta["threshold_V"]).all()
             or live.U_V.iloc[-1] > meta["threshold_V"]):
         raise ValueError("Unexpected discharge or voltage crossing")
-    if (len(zeros) != meta["zero_rows"] or not zeros.state.eq("open_model").all()
-            or not zeros[["U_V", "I_A"]].eq(0).all().all()):
-        raise ValueError("Unexpected readings after the modeled break")
     return rows, live
 
 
@@ -48,7 +50,9 @@ def run(folder, out):
     duration = int(live.t_s.iloc[-1] - live.t_s.iloc[0])
     summary = {
         "rows": len(rows), "discharge_rows": len(live), "modeled_zero_rows": len(rows)-len(live),
-        "sample_period_s": 1, "active_span_s": duration, "first_zero_s": int(rows.t_s.iloc[len(live)]),
+        "empty_rows": int(live.t_s.iloc[0]), "open_rows": int(rows.t_s.iloc[-1] - live.t_s.iloc[-1]),
+        "sample_period_s": 1, "active_span_s": duration,
+        "first_discharge_s": int(live.t_s.iloc[0]), "first_open_s": int(live.t_s.iloc[-1]) + 1,
         "start_V": float(live.U_V.iloc[0]), "last_live_V": float(live.U_V.iloc[-1]),
         "mean_abs_I_A": float(charge[-1] / (duration/3600)),
         "segment_Q_Ah": float(charge[-1]), "segment_E_Wh": float(energy[-1]),

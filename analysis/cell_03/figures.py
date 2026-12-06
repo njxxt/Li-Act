@@ -14,9 +14,12 @@ def plot_discharge(rows, live, charge, energy, path):
         grid = fig.add_gridspec(2, 2, left=.10, right=.985, bottom=.105, top=.92,
                                wspace=.34, hspace=.82, height_ratios=(1.03, 1))
         active_u = fig.add_subplot(grid[0, 0])
-        zoom = grid[0, 1].subgridspec(2, 1, hspace=.18)
-        zoom_u = fig.add_subplot(zoom[0])
-        zoom_i = fig.add_subplot(zoom[1], sharex=zoom_u)
+        zoom = grid[0, 1].subgridspec(2, 2, hspace=.18, wspace=.23)
+        switches = []
+        for column in range(2):
+            top = fig.add_subplot(zoom[0, column])
+            bottom = fig.add_subplot(zoom[1, column], sharex=top)
+            switches.append((top, bottom))
         total_q = fig.add_subplot(grid[1, 0])
         total_e = fig.add_subplot(grid[1, 1])
         fmt = FuncFormatter(lambda x, _: f"{x:g}".replace(".", ",").replace("-", "−"))
@@ -35,21 +38,23 @@ def plot_discharge(rows, live, charge, energy, path):
         active_u.set_yticks([3.86, 3.89, 3.92, 3.95])
         active_u.set_title("Напряжение под нагрузкой", loc="left", fontsize=12, weight="bold")
 
-        event = int(rows.t_s.iloc[len(live)])
-        window = rows.loc[rows.t_s.between(event-5, event+10)]
-        for ax, values, color in [(zoom_u, window.U_V, blue), (zoom_i, window.I_A, orange)]:
-            ax.axvspan(0, 10, color="#eaf0f1")
-            ax.axvline(0, color=gray, linestyle="--", linewidth=1)
-            ax.step(window.t_s-event, values, where="post", color=color, linewidth=1.6)
-            ax.set_xlim(-5, 10)
-        zoom_u.set(ylabel="U, В", ylim=(-.55, 4.45))
-        zoom_i.set(ylabel="I, А", ylim=(-.195, .027), xlabel="Время от обрыва, с")
-        zoom_u.set_yticks([0, 3.86])
-        zoom_i.set_yticks([-.17, 0])
-        zoom_u.tick_params(axis="x", labelbottom=False, length=0)
-        zoom_i.set_xticks([-5, 0, 5, 10])
-        zoom_u.set_title("Модельный обрыв", loc="left", fontsize=12, weight="bold")
-
+        insertion = int(live.t_s.iloc[0])
+        event = int(live.t_s.iloc[-1]) + 1
+        for (u_ax, i_ax), time, title in zip(switches, (insertion, event), ("Установка", "Обрыв")):
+            window = rows.loc[rows.t_s.between(time-4, time+4)]
+            for ax, values, color in [(u_ax, window.U_V, blue), (i_ax, window.I_A, orange)]:
+                ax.axvline(time, color=gray, linestyle="--", linewidth=1)
+                ax.step(window.t_s, values, where="post", color=color, linewidth=1.6)
+                ax.set_xlim(time-4, time+4)
+            u_ax.set(ylim=(-.55, 4.5), yticks=[0, 4])
+            i_ax.set(ylim=(-.195, .027), yticks=[-.17, 0], xlabel="Время, с")
+            i_ax.set_xticks([time-4, time, time+4])
+            u_ax.tick_params(axis="x", labelbottom=False, length=0)
+            u_ax.set_title(title, fontsize=11, weight="bold")
+        switches[0][0].set_ylabel("U, В")
+        switches[0][1].set_ylabel("I, А")
+        for ax in switches[1]:
+            ax.tick_params(axis="y", labelleft=False)
         for ax, curve, label, color in [(total_q, 1000*charge, "Заряд, мА·ч", blue),
                                         (total_e, energy, "Энергия, Вт·ч", orange)]:
             ax.plot(rows.t_s/60, curve, color=color, linewidth=1.8)

@@ -14,7 +14,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent
 MEMBER = "CUBE/raw_data/3 +25.csv"
 SOURCE_SHA256 = "5ae0987e243b7240b9790eaddc3ea8b78efc1c0be345302b69c43e3c25166236"
-POINTS, ZERO_POINTS, THRESHOLD_V = 7000, 60, 3.86
+POINTS, EMPTY_POINTS, OPEN_POINTS, THRESHOLD_V = 7000, 23, 84, 3.86
 
 
 def source_discharge(path):
@@ -41,7 +41,7 @@ def make_segment(source):
     if not len(crossing):
         raise ValueError("Discharge never reaches the threshold")
     stop = int(crossing[0])
-    active = POINTS - ZERO_POINTS
+    active = POINTS - EMPTY_POINTS - OPEN_POINTS
     start = stop - active + 1
     if start < 0:
         raise ValueError("Insufficient discharge data before the threshold")
@@ -50,9 +50,9 @@ def make_segment(source):
     selected_i = np.interp(seconds[keep], raw_t, raw_i)
     data = pd.DataFrame({
         "t_s": t_s,
-        "U_V": np.r_[voltage[keep], np.zeros(ZERO_POINTS)],
-        "I_A": np.r_[selected_i, np.zeros(ZERO_POINTS)],
-        "state": np.where(t_s < active, "discharge", "open_model"),
+        "U_V": np.r_[np.zeros(EMPTY_POINTS), voltage[keep], np.zeros(OPEN_POINTS)],
+        "I_A": np.r_[np.zeros(EMPTY_POINTS), selected_i, np.zeros(OPEN_POINTS)],
+        "state": np.repeat(["empty_model", "discharge", "open_model"], [EMPTY_POINTS, active, OPEN_POINTS]),
     })
     return data, start, stop
 
@@ -68,11 +68,11 @@ def write_dataset(source, out):
         "doi": "https://doi.org/10.5281/zenodo.21699330",
         "license": "https://creativecommons.org/licenses/by/4.0/",
         "source_member": MEMBER, "source_csv_sha256": SOURCE_SHA256,
-        "source_copy": "https://github.com/njxxt/Li-Act/blob/a0c13e67ce78248c82ff13bdf7e44f9893989bc1/analysis/cell_03/data/cell_03_s25.csv.xz",
         "source_start_s_since_discharge": start, "source_threshold_s_since_discharge": stop,
         "period_s": 1, "rows": POINTS, "threshold_V": THRESHOLD_V,
-        "first_zero_s": POINTS - ZERO_POINTS, "zero_rows": ZERO_POINTS,
-        "method": "Ток и напряжение разряда интерполированы линейно. Последняя точка под нагрузкой — первое достижение 3,86 В сверху. Состояние open_model задаёт 0 В и 0 А.",
+        "first_discharge_s": EMPTY_POINTS, "first_open_s": POINTS - OPEN_POINTS,
+        "empty_rows": EMPTY_POINTS, "open_rows": OPEN_POINTS,
+        "method": "Ток и напряжение разряда интерполированы линейно. Последняя точка под нагрузкой — первое достижение 3,86 В сверху. Состояния empty_model и open_model задают 0 В и 0 А до установки и после обрыва.",
         "csv_sha256": hashlib.sha256(csv_bytes).hexdigest(),
     }
     (out / "manifest.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
