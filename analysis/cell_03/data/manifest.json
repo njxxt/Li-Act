@@ -1,29 +1,20 @@
-[
-  {
-    "series": "S25",
-    "filename": "cell_03_s25.csv.xz",
-    "source_member": "CUBE/raw_data/3 +25.csv",
-    "rows": 950482,
-    "bytes_csv": 29942423,
-    "sha256_csv": "5ae0987e243b7240b9790eaddc3ea8b78efc1c0be345302b69c43e3c25166236",
-    "sha256_xz": "0af6f71f68940a41689ab52d76f1428a359885a5c5af8b2453d5df94908dfad8"
-  },
-  {
-    "series": "S30",
-    "filename": "cell_03_s30.csv.xz",
-    "source_member": "CUBE/raw_data/3 +30.csv",
-    "rows": 952401,
-    "bytes_csv": 30016473,
-    "sha256_csv": "c181c437bfd4f437c5f9fe169395b940a1567b16d54b6088b0cbd96f70c933fb",
-    "sha256_xz": "d1ace7d731f8c4a5484a067af9e953eb6e6564087015747562dc2ce60f8bfaea"
-  },
-  {
-    "series": "S35",
-    "filename": "cell_03_s35.csv.xz",
-    "source_member": "CUBE/raw_data/3 +35.csv",
-    "rows": 952931,
-    "bytes_csv": 30067395,
-    "sha256_csv": "1918c7c8d11bb18a78f6fdc2ed8cb460015676f212144a5594fae2a30d850167",
-    "sha256_xz": "ac202f903c95ddb2af6696440210fb69510adabfa13ec115e3de9c9e2b33192a"
-  }
-]
+{
+  "cell": "LG INR18650 MJ1 #3",
+  "series": "S25",
+  "source_step": 61,
+  "source": "CUBE — LG INR18650 MJ1 Cell Ageing & Characterization Dataset. Aleksei A. Matskevich.",
+  "doi": "https://doi.org/10.5281/zenodo.21699330",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "source_member": "CUBE/raw_data/3 +25.csv",
+  "source_csv_sha256": "5ae0987e243b7240b9790eaddc3ea8b78efc1c0be345302b69c43e3c25166236",
+  "source_copy": "https://github.com/njxxt/Li-Act/blob/a0c13e67ce78248c82ff13bdf7e44f9893989bc1/analysis/cell_03/data/cell_03_s25.csv.xz",
+  "source_start_s_since_discharge": 15408,
+  "source_threshold_s_since_discharge": 22347,
+  "period_s": 1,
+  "rows": 7000,
+  "threshold_V": 3.86,
+  "first_zero_s": 6940,
+  "zero_rows": 60,
+  "method": "Ток и напряжение разряда интерполированы линейно. Последняя точка под нагрузкой — первое достижение 3,86 В сверху. Состояние open_model задаёт 0 В и 0 А.",
+  "csv_sha256": "94616c4b6a6d12155a35e427534aad502fd9d53f16493bb6ad82e7b538aca4e8"
+}

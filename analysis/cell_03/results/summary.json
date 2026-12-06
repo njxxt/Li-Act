@@ -1,36 +1,13 @@
 {
-  "cell": 3,
-  "reference_series": "S25",
-  "nominal_Ah": 3.5,
-  "total_samples": 2855814,
-  "pulse_count": 81,
-  "discharge_mean_Ah": 3.109811108024607,
-  "discharge_range_mAh": 10.784472222233443,
-  "nominal_minus_reference_mAh": 384.7358148148898,
-  "reference_Q_after_3p20_mAh": 274.92650000000606,
-  "reference_percent_delivered_at_3p20": 91.17485761536884,
-  "reference_E_after_3p20_Wh": 0.8258413490310499,
-  "reference_window_start_h": 5.396296296296286,
-  "reference_window_end_h": 9.078240740740727,
-  "pulse_record_MAE_mAh": 93.96046179048159,
-  "pulse_record_baseline_MAE_mAh": 5.453077160502436,
-  "window_check_MAE_mAh": 14.735379208739685,
-  "baseline_check_MAE_mAh": 8.179615740753654,
-  "pulse_R10_mOhm_by_series": {
-    "S25": {
-      "min": 54.263135234242526,
-      "median": 58.720352616093166,
-      "max": 105.60822177727641
-    },
-    "S30": {
-      "min": 49.64593356316515,
-      "median": 52.46687450130378,
-      "max": 72.70388298874745
-    },
-    "S35": {
-      "min": 49.6500278007598,
-      "median": 52.82673364143842,
-      "max": 67.59623617987265
-    }
-  }
+  "rows": 7000,
+  "discharge_rows": 6940,
+  "modeled_zero_rows": 60,
+  "sample_period_s": 1,
+  "active_span_s": 6939,
+  "first_zero_s": 6940,
+  "start_V": 3.954473,
+  "last_live_V": 3.859997,
+  "mean_abs_I_A": 0.16999999999998727,
+  "segment_Q_Ah": 0.32767499999997546,
+  "segment_E_Wh": 1.2802978558694427
 }

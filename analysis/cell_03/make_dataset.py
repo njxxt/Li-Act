@@ -1,0 +1,86 @@
+"""Rebuild discharge_7000.csv from CUBE.zip or its original S25 CSV (plain or XZ)."""
+
+import argparse
+import hashlib
+import io
+import json
+import lzma
+from pathlib import Path
+from zipfile import ZipFile
+
+import numpy as np
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parent
+MEMBER = "CUBE/raw_data/3 +25.csv"
+SOURCE_SHA256 = "5ae0987e243b7240b9790eaddc3ea8b78efc1c0be345302b69c43e3c25166236"
+POINTS, ZERO_POINTS, THRESHOLD_V = 7000, 60, 3.86
+
+
+def source_discharge(path):
+    if path.suffix.lower() == ".zip":
+        with ZipFile(path) as archive:
+            raw = archive.read(MEMBER)
+    elif path.suffix.lower() == ".xz":
+        raw = lzma.decompress(path.read_bytes())
+    else:
+        raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != SOURCE_SHA256:
+        raise ValueError(f"Expected the original {MEMBER}")
+    df = pd.read_csv(io.BytesIO(raw))
+    step = df.loc[(df.Step == 61) & (df["Step Type"] == "CC DChg")]
+    return step[["t,s", "U,V", "I,A"]].to_numpy().T
+
+
+def make_segment(source):
+    raw_t, raw_u, raw_i = source_discharge(source)
+    raw_t = (raw_t - raw_t[0]).round(6)
+    seconds = np.arange(int(np.floor(raw_t[-1])) + 1)
+    voltage = np.interp(seconds, raw_t, raw_u)
+    crossing = np.flatnonzero(voltage <= THRESHOLD_V)
+    if not len(crossing):
+        raise ValueError("Discharge never reaches the threshold")
+    stop = int(crossing[0])
+    active = POINTS - ZERO_POINTS
+    start = stop - active + 1
+    if start < 0:
+        raise ValueError("Insufficient discharge data before the threshold")
+    t_s = np.arange(POINTS)
+    keep = slice(start, stop + 1)
+    selected_i = np.interp(seconds[keep], raw_t, raw_i)
+    data = pd.DataFrame({
+        "t_s": t_s,
+        "U_V": np.r_[voltage[keep], np.zeros(ZERO_POINTS)],
+        "I_A": np.r_[selected_i, np.zeros(ZERO_POINTS)],
+        "state": np.where(t_s < active, "discharge", "open_model"),
+    })
+    return data, start, stop
+
+
+def write_dataset(source, out):
+    data, start, stop = make_segment(source)
+    out.mkdir(parents=True, exist_ok=True)
+    csv_bytes = data.to_csv(index=False, float_format="%.6f", lineterminator="\n").encode()
+    (out / "discharge_7000.csv").write_bytes(csv_bytes)
+    meta = {
+        "cell": "LG INR18650 MJ1 #3", "series": "S25", "source_step": 61,
+        "source": "CUBE — LG INR18650 MJ1 Cell Ageing & Characterization Dataset. Aleksei A. Matskevich.",
+        "doi": "https://doi.org/10.5281/zenodo.21699330",
+        "license": "https://creativecommons.org/licenses/by/4.0/",
+        "source_member": MEMBER, "source_csv_sha256": SOURCE_SHA256,
+        "source_copy": "https://github.com/njxxt/Li-Act/blob/a0c13e67ce78248c82ff13bdf7e44f9893989bc1/analysis/cell_03/data/cell_03_s25.csv.xz",
+        "source_start_s_since_discharge": start, "source_threshold_s_since_discharge": stop,
+        "period_s": 1, "rows": POINTS, "threshold_V": THRESHOLD_V,
+        "first_zero_s": POINTS - ZERO_POINTS, "zero_rows": ZERO_POINTS,
+        "method": "Ток и напряжение разряда интерполированы линейно. Последняя точка под нагрузкой — первое достижение 3,86 В сверху. Состояние open_model задаёт 0 В и 0 А.",
+        "csv_sha256": hashlib.sha256(csv_bytes).hexdigest(),
+    }
+    (out / "manifest.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path)
+    parser.add_argument("--out", type=Path, default=ROOT / "data")
+    args = parser.parse_args()
+    write_dataset(args.source, args.out)
