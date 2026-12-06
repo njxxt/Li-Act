@@ -1,0 +1,29 @@
+[
+  {
+    "series": "S25",
+    "filename": "cell_03_s25.csv.xz",
+    "source_member": "CUBE/raw_data/3 +25.csv",
+    "rows": 950482,
+    "bytes_csv": 29942423,
+    "sha256_csv": "5ae0987e243b7240b9790eaddc3ea8b78efc1c0be345302b69c43e3c25166236",
+    "sha256_xz": "0af6f71f68940a41689ab52d76f1428a359885a5c5af8b2453d5df94908dfad8"
+  },
+  {
+    "series": "S30",
+    "filename": "cell_03_s30.csv.xz",
+    "source_member": "CUBE/raw_data/3 +30.csv",
+    "rows": 952401,
+    "bytes_csv": 30016473,
+    "sha256_csv": "c181c437bfd4f437c5f9fe169395b940a1567b16d54b6088b0cbd96f70c933fb",
+    "sha256_xz": "d1ace7d731f8c4a5484a067af9e953eb6e6564087015747562dc2ce60f8bfaea"
+  },
+  {
+    "series": "S35",
+    "filename": "cell_03_s35.csv.xz",
+    "source_member": "CUBE/raw_data/3 +35.csv",
+    "rows": 952931,
+    "bytes_csv": 30067395,
+    "sha256_csv": "1918c7c8d11bb18a78f6fdc2ed8cb460015676f212144a5594fae2a30d850167",
+    "sha256_xz": "ac202f903c95ddb2af6696440210fb69510adabfa13ec115e3de9c9e2b33192a"
+  }
+]
