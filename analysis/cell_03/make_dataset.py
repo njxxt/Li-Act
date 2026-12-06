@@ -32,6 +32,22 @@ def source_discharge(path):
     return step[["t,s", "U,V", "I,A"]].to_numpy().T
 
 
+
+def modeled_ntc(seconds):
+    """Simulated ambient probe, 10 kOhm divider, B3950, 10-bit ADC."""
+    rng = np.random.default_rng(42)
+    # A slow change in local air temperature and a probe settling from 24.9 °C.
+    air = 25.0 + 0.20 * np.sin(2 * np.pi * seconds / 4500)
+    probe = np.empty(len(seconds))
+    probe[0] = 24.9
+    response = -np.expm1(-1.0 / 90)
+    for k in range(1, len(probe)):
+        probe[k] = probe[k-1] + response * (air[k] - probe[k-1])
+    ratio = np.exp(3950 * (1 / (probe + 273.15) - 1 / 298.15))
+    adc = np.clip(np.rint(1023 * ratio / (1 + ratio) + rng.normal(0, .28, len(probe))), 1, 1022)
+    return np.round(1 / (1 / 298.15 + np.log(adc / (1023 - adc)) / 3950) - 273.15, 2)
+
+
 def make_segment(source):
     raw_t, raw_u, raw_i = source_discharge(source)
     raw_t = (raw_t - raw_t[0]).round(6)
@@ -54,6 +70,7 @@ def make_segment(source):
         "I_A": np.r_[np.zeros(EMPTY_POINTS), selected_i, np.zeros(OPEN_POINTS)],
         "state": np.repeat(["empty_model", "discharge", "open_model"], [EMPTY_POINTS, active, OPEN_POINTS]),
     })
+    data["T_NTC_model_C"] = modeled_ntc(t_s)
     return data, start, stop
 
 
@@ -73,6 +90,7 @@ def write_dataset(source, out):
         "first_discharge_s": EMPTY_POINTS, "first_open_s": POINTS - OPEN_POINTS,
         "empty_rows": EMPTY_POINTS, "open_rows": OPEN_POINTS,
         "method": "Ток и напряжение разряда интерполированы линейно. Последняя точка под нагрузкой — первое достижение 3,86 В сверху. Состояния empty_model и open_model задают 0 В и 0 А до установки и после обрыва.",
+        "T_NTC_model_C": "Синтетическая температура окружающего воздуха около платы, °C. S25 задаёт фон 25 °C. Термостоянная 90 с, модель делителя NTC 10 кОм B3950 и 10-битного АЦП; параметры приняты для демонстрации.",
         "csv_sha256": hashlib.sha256(csv_bytes).hexdigest(),
     }
     (out / "manifest.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
