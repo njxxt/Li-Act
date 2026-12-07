@@ -1,29 +1,41 @@
-"""Electrical measurements, integrated quantities and modeled NTC readings."""
+"""Figures for the constant-current discharge interval of cell 3."""
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.ticker import MaxNLocator
 
+BLUE = "#126067"
+ORANGE = "#a44821"
+
+def panel(ax, x, y, title, xlabel, ylabel, color):
+    ax.plot(x, y, color=color, lw=2)
+    ax.set(title=title, xlabel=xlabel, ylabel=ylabel, xlim=(0, max(x)))
+    ax.title.set_ha("left")
+    ax.title.set_position((0, 1))
+    ax.yaxis.set_major_locator(MaxNLocator(5))
+    ax.grid(axis="y", alpha=.22)
+    ax.spines[["top", "right"]].set_visible(False)
 
 def plot_discharge(rows, charge, energy, folder):
     hours = rows.t_s / 3600
-    power = -rows.U_V * rows.I_A
-    panels = [
-        ("discharge.png", [(hours, rows.U_V, "Время, ч", "Напряжение, В"),
-                           (hours, charge, "Время, ч", "Отданный заряд, А·ч"),
-                           (hours, energy, "Время, ч", "Отданная энергия, Вт·ч"),
-                           (charge, rows.U_V, "Отданный заряд, А·ч", "Напряжение, В")]),
-        ("channels.png", [(hours, rows.I_A, "Время, ч", "Ток, А"),
-                          (hours, power, "Время, ч", "Мощность, Вт"),
-                          (hours, rows.T_NTC_model_C, "Время, ч", "Модель NTC, °C")])]
-    for name, plots in panels:
-        shape = (2, 2) if len(plots) == 4 else (3, 1)
-        fig, axes = plt.subplots(*shape, figsize=(9, 6), layout="constrained")
-        for ax, (x, y, xlabel, ylabel) in zip(axes.flat, plots):
-            ax.plot(x, y, color="#1e607c", linewidth=.7 if "NTC" in ylabel else 1.7)
-            ax.set(xlabel=xlabel, ylabel=ylabel, xlim=(x.iloc[0] if hasattr(x, "iloc") else x[0], x.max()))
-            if ylabel == "Ток, А":
-                ax.set_ylim(y.min()-.01, y.max()+.01)
-            ax.grid(alpha=.22)
-            ax.spines[["right","top"]].set_visible(False)
-        fig.savefig(folder / name, dpi=145)
-        plt.close(fig)
+    current = rows.I_A.abs()
+    time_label = "Время от начала участка, ч"
+    fig, axes = plt.subplots(2, 1, figsize=(8.0, 5.0), sharex=True, layout="constrained")
+    panel(axes[0], hours, rows.U_V, "Напряжение ячейки под нагрузкой", "", "U, В", BLUE)
+    panel(axes[1], hours, current, "Ток разряда по модулю", time_label, "|I|, А", ORANGE)
+    axes[1].set_ylim(0, .22)
+    axes[1].set_yticks([0, .05, .10, .15, .20])
+    axes[1].annotate("0,170 А", (hours.iloc[-1]*.6, current.iloc[-1]), xytext=(0, 6),
+                     textcoords="offset points", color=ORANGE)
+    fig.savefig(folder / "channels.png", dpi=160)
+    plt.close(fig)
+
+    fig, axes = plt.subplots(2, 2, figsize=(9.2, 5.9), layout="constrained")
+    panel(axes[0, 0], hours, current * rows.U_V, "Мощность разряда", time_label, "P, Вт", ORANGE)
+    panel(axes[0, 1], charge, rows.U_V, "Разрядная кривая", "Отданный заряд, А·ч", "U, В", BLUE)
+    panel(axes[1, 0], hours, charge, "Накопленный заряд", time_label, "Q, А·ч", BLUE)
+    panel(axes[1, 1], hours, energy, "Накопленная энергия", time_label, "E, Вт·ч", ORANGE)
+    for ax in axes[1]:
+        ax.set_ylim(bottom=0)
+    fig.savefig(folder / "discharge.png", dpi=160)
+    plt.close(fig)
