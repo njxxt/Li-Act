@@ -8,15 +8,13 @@
   "source_member": "CUBE/raw_data/3 +25.csv",
   "source_csv_sha256": "5ae0987e243b7240b9790eaddc3ea8b78efc1c0be345302b69c43e3c25166236",
   "source_start_s_since_discharge": 15455,
-  "source_threshold_s_since_discharge": 22347,
+  "source_end_s_since_discharge": 34503,
+  "full_discharge_Ah": 3.1152641851851794,
+  "nominal_Ah": 3.5,
   "period_s": 1,
-  "rows": 7000,
-  "threshold_V": 3.86,
-  "first_discharge_s": 23,
-  "first_open_s": 6916,
-  "empty_rows": 23,
-  "open_rows": 84,
-  "method": "Ток и напряжение разряда интерполированы линейно. Последняя точка под нагрузкой — первое достижение 3,86 В сверху. Состояния empty_model и open_model задают 0 В и 0 А до установки и после обрыва.",
+  "rows": 19049,
+  "requested_duration_s": 19048,
+  "method": "Непрерывный участок разряда. Ток и напряжение линейно интерполированы с шагом 1 с.",
   "T_NTC_model_C": "Синтетическая температура окружающего воздуха около платы, °C. S25 задаёт фон 25 °C. Термостоянная 90 с, модель делителя NTC 10 кОм B3950 и 10-битного АЦП; параметры приняты для демонстрации.",
-  "csv_sha256": "154340b6adc96d241c27e33d096ba4f124bb22afc44ea06644aeb69123fc81a6"
+  "csv_sha256": "7cb0977c7e8fb90ccc3e71a0485f7dbfcc17d9b6b6b87568c9e539823568b340"
 }

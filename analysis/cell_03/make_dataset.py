@@ -1,4 +1,4 @@
-"""Rebuild discharge_7000.csv from CUBE.zip or its original S25 CSV (plain or XZ)."""
+"""Rebuild discharge.csv from CUBE.zip or its original S25 CSV (plain or XZ)."""
 
 import argparse
 import hashlib
@@ -14,7 +14,8 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent
 MEMBER = "CUBE/raw_data/3 +25.csv"
 SOURCE_SHA256 = "5ae0987e243b7240b9790eaddc3ea8b78efc1c0be345302b69c43e3c25166236"
-POINTS, EMPTY_POINTS, OPEN_POINTS, THRESHOLD_V = 7000, 23, 84, 3.86
+DURATION_S = 5 * 3600 + 17 * 60 + 28
+START_IN_DISCHARGE_S = 15455
 
 
 def source_discharge(path):
@@ -50,46 +51,39 @@ def modeled_ntc(seconds):
 
 def make_segment(source):
     raw_t, raw_u, raw_i = source_discharge(source)
-    raw_t = (raw_t - raw_t[0]).round(6)
-    seconds = np.arange(int(np.floor(raw_t[-1])) + 1)
-    voltage = np.interp(seconds, raw_t, raw_u)
-    crossing = np.flatnonzero(voltage <= THRESHOLD_V)
-    if not len(crossing):
-        raise ValueError("Discharge never reaches the threshold")
-    stop = int(crossing[0])
-    active = POINTS - EMPTY_POINTS - OPEN_POINTS
-    start = stop - active + 1
-    if start < 0:
-        raise ValueError("Insufficient discharge data before the threshold")
-    t_s = np.arange(POINTS)
-    keep = slice(start, stop + 1)
-    selected_i = np.interp(seconds[keep], raw_t, raw_i)
+    origin = raw_t[0]
+    raw_t = (raw_t - origin).round(6)
+    start = START_IN_DISCHARGE_S
+    stop = min(start + DURATION_S, int(np.floor(raw_t[-1])))
+    if stop <= start:
+        raise ValueError("No discharge data after the selected start")
+    seconds = np.arange(start, stop + 1)
+    elapsed = seconds - start
     data = pd.DataFrame({
-        "t_s": t_s,
-        "U_V": np.r_[np.zeros(EMPTY_POINTS), voltage[keep], np.zeros(OPEN_POINTS)],
-        "I_A": np.r_[np.zeros(EMPTY_POINTS), selected_i, np.zeros(OPEN_POINTS)],
-        "state": np.repeat(["empty_model", "discharge", "open_model"], [EMPTY_POINTS, active, OPEN_POINTS]),
+        "t_s": elapsed, "U_V": np.interp(seconds, raw_t, raw_u),
+        "I_A": np.interp(seconds, raw_t, raw_i), "state": "discharge",
+        "T_NTC_model_C": modeled_ntc(elapsed), "source_t_s": origin + seconds,
+        "Step": 61, "Step_Type": "CC DChg",
     })
-    data["T_NTC_model_C"] = modeled_ntc(t_s)
-    return data, start, stop
+    full_q = np.sum((raw_i[1:] + raw_i[:-1]) * -0.5 * np.diff(raw_t)) / 3600
+    return data, start, stop, float(full_q)
 
 
 def write_dataset(source, out):
-    data, start, stop = make_segment(source)
+    data, start, stop, full_q = make_segment(source)
     out.mkdir(parents=True, exist_ok=True)
     csv_bytes = data.to_csv(index=False, float_format="%.6f", lineterminator="\n").encode()
-    (out / "discharge_7000.csv").write_bytes(csv_bytes)
+    (out / "discharge.csv").write_bytes(csv_bytes)
     meta = {
         "cell": "LG INR18650 MJ1 #3", "series": "S25", "source_step": 61,
         "source": "CUBE — LG INR18650 MJ1 Cell Ageing & Characterization Dataset. Aleksei A. Matskevich.",
         "doi": "https://doi.org/10.5281/zenodo.21699330",
         "license": "https://creativecommons.org/licenses/by/4.0/",
         "source_member": MEMBER, "source_csv_sha256": SOURCE_SHA256,
-        "source_start_s_since_discharge": start, "source_threshold_s_since_discharge": stop,
-        "period_s": 1, "rows": POINTS, "threshold_V": THRESHOLD_V,
-        "first_discharge_s": EMPTY_POINTS, "first_open_s": POINTS - OPEN_POINTS,
-        "empty_rows": EMPTY_POINTS, "open_rows": OPEN_POINTS,
-        "method": "Ток и напряжение разряда интерполированы линейно. Последняя точка под нагрузкой — первое достижение 3,86 В сверху. Состояния empty_model и open_model задают 0 В и 0 А до установки и после обрыва.",
+        "source_start_s_since_discharge": start, "source_end_s_since_discharge": stop,
+        "full_discharge_Ah": full_q, "nominal_Ah": 3.5,
+        "period_s": 1, "rows": len(data), "requested_duration_s": DURATION_S,
+        "method": "Непрерывный участок разряда. Ток и напряжение линейно интерполированы с шагом 1 с.",
         "T_NTC_model_C": "Синтетическая температура окружающего воздуха около платы, °C. S25 задаёт фон 25 °C. Термостоянная 90 с, модель делителя NTC 10 кОм B3950 и 10-битного АЦП; параметры приняты для демонстрации.",
         "csv_sha256": hashlib.sha256(csv_bytes).hexdigest(),
     }
